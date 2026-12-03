@@ -3,6 +3,7 @@
 #include <linux/bitfield.h>
 #include <linux/bitmap.h>
 #include <linux/mutex.h>
+#include <linux/ktime.h>
 #include <linux/netdevice.h>
 #include <linux/regmap.h>
 #include <linux/string.h>
@@ -207,6 +208,9 @@ int otto_lag_port_change(struct dsa_switch *ds, int port)
 	if (lag_group < 0)
 		return lag_group;
 
+	pr_info("otto_lag_dbg: %s tx_enabled=%d begin %llu us\n", dp->name,
+		dp->lag_tx_enabled, ktime_to_us(ktime_get()));
+
 	/* Block a port before it leaves the hardware trunk, see
 	 * otto_stp_port_slot_state_set()
 	 */
@@ -224,9 +228,15 @@ int otto_lag_port_change(struct dsa_switch *ds, int port)
 			return ret;
 	}
 
+	pr_info("otto_lag_dbg: %s members written %llu us\n", dp->name,
+		ktime_to_us(ktime_get()));
+
 	/* ... and let it forward again only once it is back in the trunk */
 	if (dp->lag_tx_enabled)
 		otto_stp_port_state_set(ds, port, dp->stp_state);
+
+	pr_info("otto_lag_dbg: %s stp restored %llu us\n", dp->name,
+		ktime_to_us(ktime_get()));
 
 	/* Addresses are learned on the member port, not on the trunk. Entries
 	 * learned while the trunk had other members stop forwarding once the
@@ -235,6 +245,9 @@ int otto_lag_port_change(struct dsa_switch *ds, int port)
 	for (int p = 0; p < ds->num_ports; p++)
 		if (priv->lags_port_members[lag_group] & BIT_ULL(p))
 			rtldsa_port_fast_age(ds, p);
+
+	pr_info("otto_lag_dbg: %s fast-aged %llu us\n", dp->name,
+		ktime_to_us(ktime_get()));
 
 	return 0;
 }
